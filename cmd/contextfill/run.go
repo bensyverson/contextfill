@@ -119,11 +119,36 @@ func run(args []string, env func(string) string, stdin io.Reader, stdout, stderr
 }
 
 // runHook answers a commit hook: Claude Code's PostToolUse payload by
-// default, or the OpenCode plugin's with --harness opencode. Its errors never
-// exit 2, which would make Claude Code block the tool call the hook follows.
+// default, OpenCode's plugin payload with --harness opencode, or Antigravity's
+// PostInvocation payload with --harness antigravity. Its errors never exit 2,
+// which would make Claude Code block the tool call the hook follows.
 func runHook(o options, env func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
 	limits := hook.Limits{Max: o.maxPercent, MainMax: o.mainMaxPercent}
-	if o.harness != fill.OpenCode {
+	switch o.harness {
+	case fill.OpenCode:
+		client, _, err := openCode(env)
+		if err != nil {
+			fmt.Fprintf(stderr, "contextfill hook: %v\n", err)
+			return exitEnvironment
+		}
+		text, err := hook.RespondOpenCode(stdin, limits, client)
+		if err != nil {
+			fmt.Fprintf(stderr, "contextfill hook: %v\n", err)
+			return exitTarget
+		}
+		if text != "" {
+			fmt.Fprintln(stdout, text)
+		}
+		return exitOK
+	case fill.Antigravity:
+		out, err := hook.RespondAntigravity(stdin, limits)
+		if err != nil {
+			fmt.Fprintf(stderr, "contextfill hook: %v\n", err)
+			return exitTarget
+		}
+		stdout.Write(out)
+		return exitOK
+	default:
 		out, err := hook.Respond(stdin, limits)
 		if err != nil {
 			fmt.Fprintf(stderr, "contextfill hook: %v\n", err)
@@ -132,20 +157,6 @@ func runHook(o options, env func(string) string, stdin io.Reader, stdout, stderr
 		stdout.Write(out)
 		return exitOK
 	}
-	client, _, err := openCode(env)
-	if err != nil {
-		fmt.Fprintf(stderr, "contextfill hook: %v\n", err)
-		return exitEnvironment
-	}
-	text, err := hook.RespondOpenCode(stdin, limits, client)
-	if err != nil {
-		fmt.Fprintf(stderr, "contextfill hook: %v\n", err)
-		return exitTarget
-	}
-	if text != "" {
-		fmt.Fprintln(stdout, text)
-	}
-	return exitOK
 }
 
 // readFailed reports an error reading the session and returns its exit code:
@@ -200,10 +211,11 @@ func writeJSON(w io.Writer, h fill.Harness, id string, r fill.Reading, agents []
 
 const helpText = `contextfill — how full is this agent session's context window?
 
-Reports the tokens a Claude Code or OpenCode session's latest turn carried,
-out of its model's window. With no session id it reads the current one: inside
-OpenCode (OPENCODE=1) from $OPENCODE_SESSION_ID, otherwise from Claude Code's
-$CLAUDE_CODE_SESSION_ID.
+Reports the tokens a Claude Code, OpenCode, or Antigravity session's latest
+turn carried, out of its model's window. With no session id it reads the
+current one: inside OpenCode (OPENCODE=1) from $OPENCODE_SESSION_ID, inside
+Antigravity (ANTIGRAVITY_AGENT=1) from $ANTIGRAVITY_CONVERSATION_ID, otherwise
+from Claude Code's $CLAUDE_CODE_SESSION_ID.
 
 Usage:
   contextfill [session-id] [--agents] [--max <percent>] [--json] [--harness <name>]
@@ -214,6 +226,7 @@ Usage:
   contextfill --json           the same reading, and every subagent, as JSON
   contextfill --harness opencode ses_…
                                reads that harness's session, whatever shell this is
+                               (claude|claude-code, opencode, antigravity|agy)
   contextfill --version        prints contextfill's own version
 
 Claude Code: reads the transcript under ~/.claude/projects (or
@@ -222,16 +235,20 @@ Opus 4.7 and later, Sonnet 5 and later, Haiku 5.5, the Fable models, or any
 model requested with [1m]; otherwise 200k, as is every model when
 CLAUDE_CODE_DISABLE_1M_CONTEXT=1. OpenCode: asks its running server, found through
 ~/.local/state/opencode/service.json (or $XDG_STATE_HOME), the way OpenCode's
-own clients do. A model OpenCode doesn't know the window of reads "window
-unknown", and --max can't judge it.
+own clients do. Antigravity: reads the transcript under $ANTIGRAVITY_APP_DATA_DIR
+or ~/.gemini/{antigravity-cli,antigravity,antigravity-ide}/brain/<id>/. The
+window is 1M for Gemini 2.5+/3+/3.5+/4+, gemini-pro-orchestrator, and 1M Claude
+models; 200k for older Claude models. A model whose window is unknown reads
+"window unknown", and --max can't judge it.
 
-As a Claude Code PostToolUse hook on Bash, or through its OpenCode plugin, it
-tells the model its fill after every git commit (a subagent gets its own), and
-stays silent otherwise. To set that up, or take it out:
+As a Claude Code PostToolUse hook on Bash, an Antigravity PostInvocation hook,
+or through its OpenCode plugin, it tells the model its fill after every git
+commit (a subagent gets its own), and stays silent otherwise. To set that up,
+or take it out:
 
   contextfill hook install     adds the hook to each app present, by this
                                binary's full path, with --max 40 --main-max 33;
-                               --harness claude-code or opencode picks one
+                               --harness claude-code, opencode, or antigravity picks one
   contextfill hook uninstall   takes contextfill's hook out again
                                (contextfill hook install --help has the details)
 
@@ -245,6 +262,9 @@ The hook itself:
   contextfill hook --harness opencode --max 40 --main-max 33
                                answers OpenCode's plugin (opencode/plugin) in
                                plain text, for the shell tool's commits
+  contextfill hook --harness antigravity --max 40 --main-max 33
+                               answers Antigravity's PostInvocation hook in
+                               JSON (injectSteps), for run_command commits
 
 Exit codes: 0 ok · 1 over --max · 2 usage error · 4 session missing or
 unreadable, or --max against an unknown window · 5 no session to read, or

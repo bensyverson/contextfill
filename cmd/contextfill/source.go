@@ -4,6 +4,7 @@ import (
 	"errors"
 	"path/filepath"
 
+	"github.com/bensyverson/contextfill/antigravity"
 	"github.com/bensyverson/contextfill/fill"
 	"github.com/bensyverson/contextfill/opencode"
 	"github.com/bensyverson/contextfill/transcript"
@@ -21,7 +22,8 @@ type target struct {
 
 // open returns the reader for the harness. An error is an environment error.
 func open(h fill.Harness, env func(string) string) (target, error) {
-	if h == fill.OpenCode {
+	switch h {
+	case fill.OpenCode:
 		client, service, err := openCode(env)
 		if err != nil {
 			return target{}, err
@@ -30,6 +32,17 @@ func open(h fill.Harness, env func(string) string) (target, error) {
 			source: client,
 			where:  "OpenCode's server at " + service.URL + " serves its sessions.",
 			list:   "opencode session list",
+		}, nil
+	case fill.Antigravity:
+		dirs, err := antigravity.AppDirs(env)
+		if err != nil {
+			return target{}, err
+		}
+		svc := antigravity.NewServiceClient(env(antigravity.LSAddressEnv), env(antigravity.CSRFTokenEnv))
+		return target{
+			source: antigravity.Store{Dirs: dirs, Service: svc},
+			where:  "Transcripts are " + dirs[0] + "/brain/<conversation-id>/.system_generated/logs/transcript.jsonl.",
+			list:   "agy conversations list",
 		}, nil
 	}
 	projects, err := projectsDir(env)
@@ -71,10 +84,14 @@ func projectsDir(env func(string) string) (string, error) {
 
 // harnessName is how a message names the harness.
 func harnessName(h fill.Harness) string {
-	if h == fill.OpenCode {
+	switch h {
+	case fill.OpenCode:
 		return "OpenCode"
+	case fill.Antigravity:
+		return "Antigravity"
+	default:
+		return "Claude Code"
 	}
-	return "Claude Code"
 }
 
 // display is how a listing shows a session id: Claude Code's UUIDs are told

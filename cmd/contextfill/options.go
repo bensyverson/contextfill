@@ -12,7 +12,7 @@ import (
 type options struct {
 	help    bool
 	version bool
-	// hook means answer a Claude Code PostToolUse hook from stdin.
+	// hook means answer a harness commit hook payload from stdin.
 	hook bool
 	// action is hook's install or uninstall verb; "" means answer a payload.
 	action    action
@@ -67,7 +67,7 @@ func parse(args []string) (options, error) {
 			value, ok := strings.CutPrefix(arg, "--harness=")
 			if !ok {
 				if i+1 >= len(args) {
-					return o, fmt.Errorf("--harness needs a name: %s or %s", fill.ClaudeCode, fill.OpenCode)
+					return o, fmt.Errorf("--harness needs a name: %s, %s, or %s", fill.ClaudeCode, fill.OpenCode, fill.Antigravity)
 				}
 				i++
 				value = args[i]

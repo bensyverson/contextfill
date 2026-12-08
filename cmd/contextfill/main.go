@@ -1,5 +1,5 @@
-// Command contextfill reports how full a Claude Code or OpenCode session's
-// context window is.
+// Command contextfill reports how full a Claude Code, OpenCode, or
+// Antigravity session's context window is.
 package main
 
 import "os"

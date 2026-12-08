@@ -4,12 +4,15 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+
+	"github.com/bensyverson/contextfill/antigravity"
 )
 
 // Place is where an app keeps what install edits, and whether the app is
 // there at all.
 type Place struct {
-	// Path is Claude Code's settings file, or OpenCode's plugin link.
+	// Path is Claude Code's settings file, Antigravity's hooks.json, or
+	// OpenCode's plugin link.
 	Path string
 	// Present means the app's config directory exists.
 	Present bool
@@ -44,6 +47,32 @@ func OpenCodePlace(env func(string) string) (Place, error) {
 	}
 	dir := filepath.Join(config, "opencode")
 	return Place{Path: filepath.Join(dir, "plugins", pluginName), Present: isDir(dir)}, nil
+}
+
+// AntigravityPlace is Antigravity's global hooks file under ~/.gemini/config.
+// Present is true when any Antigravity product directory (antigravity-cli,
+// antigravity, antigravity-ide, or $ANTIGRAVITY_APP_DATA_DIR) exists.
+func AntigravityPlace(env func(string) string) (Place, error) {
+	home := env("HOME")
+	if home == "" {
+		return Place{}, errNoHome
+	}
+	present := false
+	if d := env(antigravity.AppDataDirEnv); d != "" && isDir(d) {
+		present = true
+	}
+	if !present {
+		for _, name := range antigravity.ProductDirs {
+			if isDir(filepath.Join(home, ".gemini", name)) {
+				present = true
+				break
+			}
+		}
+	}
+	return Place{
+		Path:    filepath.Join(home, ".gemini", "config", "hooks.json"),
+		Present: present,
+	}, nil
 }
 
 func isDir(path string) bool {

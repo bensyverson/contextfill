@@ -22,6 +22,11 @@ func (h Hook) Command() string {
 	return quote(h.Program) + " hook --max " + percent(h.Max) + " --main-max " + percent(h.MainMax)
 }
 
+// AntigravityCommand is the hook as an Antigravity PostInvocation command line.
+func (h Hook) AntigravityCommand() string {
+	return quote(h.Program) + " hook --harness antigravity --max " + percent(h.Max) + " --main-max " + percent(h.MainMax)
+}
+
 func percent(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
 
 // quote quotes a path that the shell would otherwise split.

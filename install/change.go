@@ -1,7 +1,7 @@
 // Package install puts contextfill's commit hook into an agent app, and
-// takes it out: a PostToolUse hook in Claude Code's settings, or a link to
-// the plugin in OpenCode's plugins directory. It touches nothing else in
-// either.
+// takes it out: a PostToolUse hook in Claude Code's settings, a
+// PostInvocation hook in Antigravity's hooks.json, or a link to the plugin in
+// OpenCode's plugins directory. It touches nothing else in any of them.
 package install
 
 import (
@@ -54,10 +54,37 @@ const reload = "run `opencode reload` to load it"
 
 // String is the change as one line for a person.
 func (c Change) String() string {
-	if c.Harness == fill.OpenCode {
+	switch c.Harness {
+	case fill.OpenCode:
 		return "OpenCode: " + c.openCode()
+	case fill.Antigravity:
+		return "Antigravity: " + c.antigravity()
+	default:
+		return "Claude Code: " + c.claude()
 	}
-	return "Claude Code: " + c.claude()
+}
+
+func (c Change) antigravity() string {
+	switch c.Kind {
+	case Added:
+		return fmt.Sprintf("added a PostInvocation hook to %s: %s", c.Path, c.New)
+	case Replaced:
+		if c.Old == "" {
+			return fmt.Sprintf("replaced contextfill hook with %s in %s", c.New, c.Path)
+		}
+		return fmt.Sprintf("replaced %s with %s in %s", c.Old, c.New, c.Path)
+	case Removed:
+		if c.Old == "" {
+			return fmt.Sprintf("removed contextfill hook from %s", c.Path)
+		}
+		return fmt.Sprintf("removed %s from %s", c.Old, c.Path)
+	case Unchanged:
+		if c.New == "" {
+			return fmt.Sprintf("%s has no contextfill hook; nothing changed", c.Path)
+		}
+		return fmt.Sprintf("%s already runs %s; nothing changed", c.Path, c.New)
+	}
+	return fmt.Sprintf("%v %s", c.Kind, c.Path)
 }
 
 func (c Change) claude() string {

@@ -2,7 +2,9 @@ IMPORTANT: As you implement features, keep the [README](README.md) and `contextf
 
 ## Overview
 
-You are working on `contextfill`, a small Go CLI that tells a Claude Code or OpenCode session how full its context window is, so an agent can check before it starts more work. It sums the input side of the session's latest assistant turn. `fill/` holds what both readers share: `Reading`, `Agent`, the `Source` interface and harness detection. `transcript/` is Claude Code's reader, over the session's transcript (`~/.claude/projects/<project>/<session id>.jsonl`). `opencode/` is OpenCode's, over its running server's local HTTP API ([why](project/2026-10-24-opencode-findings.md)). `hook/` answers Claude Code's PostToolUse hook, telling the model its fill after a commit. `install/` puts that hook into Claude Code's settings, or links the OpenCode plugin, for `contextfill hook install` and `uninstall`, touching nothing else in either. `cmd/contextfill/` is the thin CLI over all of them.
+You are working on `contextfill`, a small Go CLI that tells a Claude Code, OpenCode, or Antigravity session how full its context window is, so an agent can check before it starts more work. It sums the input side of the session's latest assistant turn. `fill/` holds what all readers share: `Reading`, `Agent`, the `Source` interface and harness detection. `transcript/` is Claude Code's reader, over the session's transcript (`~/.claude/projects/<project>/<session id>.jsonl`). `opencode/` is OpenCode's, over its running server's local HTTP API ([why](project/2026-10-24-opencode-findings.md)). `antigravity/` is Antigravity's, over `<appDataDir>/brain/<conversation-id>/.system_generated/logs/transcript.jsonl` with optional live subagent `runState` from `ConversationService` ([why](project/2026-12-07-antigravity-findings.md)). `hook/` answers Claude Code's `PostToolUse` hook, OpenCode's plugin, and Antigravity's `PostInvocation` hook, telling the model its fill after a commit. `install/` puts that hook into Claude Code's settings, Antigravity's `~/.gemini/config/hooks.json`, or links the OpenCode plugin, for `contextfill hook install` and `uninstall`, touching nothing else in any of them. `cmd/contextfill/` is the thin CLI over all of them.
+
+Review baseline: 2026-12-07T18:30:00-06:00
 
 ## Documentation
 
@@ -11,26 +13,29 @@ You are working on `contextfill`, a small Go CLI that tells a Claude Code or Ope
 
 ## Ground rules
 
-- **This repo is public, and transcripts are private.** Never commit a real transcript or anything lifted from one — prompts, file paths, task descriptions, token figures. Test fixtures are synthetic and built in the test (`transcript/fixture_test.go`).
+- **This repo is public, and transcripts are private.** Never commit a real transcript or anything lifted from one — prompts, file paths, task descriptions, token figures. Test fixtures are synthetic and built in the test (`transcript/fixture_test.go`, `antigravity/fixture_test.go`).
 - **The transcript format is Claude Code's, not ours, and it is undocumented.** It reads only `type`, `isSidechain`, `requestedModel`, `message.model` and `message.usage` from each line, each subagent's `.meta.json` beside its transcript, from a hook payload `transcript_path`, `agent_id`, `tool_name` and `tool_input.command`, and from the environment `CLAUDE_CODE_DISABLE_1M_CONTEXT`. The transcript doesn't record the window: it comes from the model name by the rule in Claude Code's docs ([why](project/2026-10-26-window-from-model-name.md)). When Claude Code changes one, fix the reader and add a fixture case for the new shape; never guess past a field that's missing.
 - **OpenCode's API is OpenCode's, not ours.** From it `opencode/` reads only a session's `id`, `parentID`, `title`, `model`, `location.directory` and `time.{updated,idle}`; an assistant message's `model` and `tokens.{input,cache.read,cache.write}`; a model's `id`, `providerID` and `limit.context`; and each list's `data` and `cursor.next`. From the plugin's payload, `contextfill hook --harness opencode` reads `tool`, `sessionID` and `input.command`; the plugin (`opencode/plugin/contextfill.js`) passes OpenCode's event fields through and decides nothing. Its fixtures are a synthetic `httptest` server (`opencode/server_test.go`) that mirrors the real one's quirks; when the real server surprises you, teach the fake first, red, then fix the client. `opencode/` never reads OpenCode's SQLite store (only `scripts/opencode-shape.sh` surveys it): its schema is private, and its older tables still look valid while going stale.
+- **Antigravity's transcript and hook format belong to Antigravity, not us.** `antigravity/` reads only `step_index`, `type`, `model`, `input_tokens`, `cache_read_tokens`, `tool_calls` (`run_command`, `invoke_subagent`) and `content` (`Created the following subagent:` JSON) from transcripts, optional `ListConversations` (`id`, `annotations.title`, `state.{summary,runState}`, `nextPageToken`) from `ConversationService`, and `conversationId`, `rootConversationId`, `transcriptPath`, `initialNumSteps`, `hookEventName` from `PostInvocation` hook payloads. Never list `~/.gemini` when `$ANTIGRAVITY_APP_DATA_DIR` is set (bare reads must work inside Antigravity's terminal sandbox), and return `"window unknown"` (`0`) for unrecognized model families rather than guessing. Its fixtures are synthetic (`antigravity/fixture_test.go`); `scripts/antigravity-shape.sh` surveys real transcripts read-only without printing content.
 - **A bare `contextfill` reports, it doesn't print a primer.** This breaks the shared CLI rule on purpose: the tool has one read, and the point is to run it often. `--help` is the primer.
 - **Build and install:** `make install` puts `contextfill` in `$GOBIN`; `make hooks` once per clone installs the pre-commit hook (go vet, go fix, gofmt, go mod tidy, tests, `agents check`).
 
-<!-- agents:begin core@ffe7d8 -->
+<!-- agents:begin core@2a7a02 -->
 ## Working rules
 
-**Understand the why.** If the goal behind a request isn't clear, ask before solving — beware the XY problem.
+**Understand the why.** Work out the goal behind a request before solving it, from the docs and the context — beware the XY problem.
 
-**Diverge, then converge.** First brainstorm options (create choices), weigh them against the user's goals, recommend one (make choices), confirm, then execute.
+**Diverge, then converge.** First brainstorm options (create choices), weigh them against the user's goals, recommend one (make choices), then execute it. *A session* says when to stop for the user instead.
 
-**Ambiguity.** If the *code* could go several ways, choose the idiomatic one for the language. If the *requirement* is ambiguous or the question is architectural, stop and ask — don't decide.
+**Ambiguity.** If the *code* could go several ways, choose the idiomatic one for the language. If the *requirement* could, choose the reading that best serves the user's goal, and record it as a decision.
 
 **Dependencies.** Avoid them unless re-implementing would be unreasonable; ask before adding one; each is security and maintenance surface.
 
 **TDD, strictly red/green.** Write tests for every case and every new method first, watch them *all* fail, then implement. A test that is green during red tests nothing — remove or rewrite it. If an existing test must change to pass because the behavior or expectation has changed, explain why clearly. Every bug fix starts with a regression test.
 
-**Plans and tasks live in `job`.** Open every session with `job orient` (no arguments), then read `project/gotchas.md` — while reading, prune it: delete any entry that's now fixed, obvious, or a general rule, marking it `rule:` first if it's general. Don't use Plan Mode or ad-hoc todo lists.
+**Plans and tasks live in `job`.** Open a work session with `job orient` (no arguments). Don't use Plan Mode or ad-hoc todo lists.
+
+**Read by situation, not by habit.** The head of `AGENTS.md` has a *What to read, when* table: each row names a situation and the doc it calls for. Read a doc when its row applies.
 
 **Don't tour the codebase.** Start from the README and the docs (an Explore agent is fine); dig only where the task leads — once you have a specific need, read as much as that need requires.
 
@@ -44,17 +49,19 @@ You are working on `contextfill`, a small Go CLI that tells a Claude Code or Ope
 
 **Documentation.** Keep the project docs current as you build. Touch the README only when a doc file is added or new users must know.
 
-**Gotchas.** When a project quirk costs you time and no rule predicts it, append it to `project/gotchas.md`. If a rule in this file was wrong or misled you, record that there too, prefixed `rule:`.
+**Traps.** A project quirk that cost you time goes in a `## Traps` section of the README in the folder it's about, as one line of about 30 words: `- **<symptom>** → <what to do>. (confirmed YYYY-MM-DD)`. Anything longer is a bug to fix or a doc to write. When you hit a documented trap, delete it if it no longer happens, or update its date if it does.
 
-**Where these rules come from.** The marked regions are generated and shared across repos via a CLI tool named `agents`; don't edit inside them. If a rule here is wrong or cost you time, say so in `project/gotchas.md` prefixed `rule:`; that is how shared rules get reviewed.
+**Where these rules come from.** The marked regions are generated and shared across repos via a CLI tool named `agents`; don't edit inside them. If a rule here is wrong, misled you or cost you time, say so in `project/gotchas.md` prefixed `rule:`; that is how shared rules get reviewed.
 
-**Local rulings.** A repo-local ruling, or an override of a shared rule, lives in the project-owned head of `AGENTS.md`, above the generated regions — say plainly that it overrides, and link a dated project doc for the why.
+**Local rulings.** A repo-local ruling, or an override of a shared rule, lives in the project-owned head of `AGENTS.md`, above the generated regions. Keep these extremely concise and directive.
+
+**American English.** Write American English everywhere; code, comments, docs, commit messages, memories: color, behavior, center, -ize, labeled, gray, catalog. Keep an external API's own spelling as-is (e.g. Apple's `isCancelled`).
 
 ## A session
 
 - **Start from the handoff doc in `project/`, if the last session left one, and `job orient`.** A handoff is current only if nothing has been committed since it (`git log` after its date); an older one is history, not a starting point. A handoff the user pastes wins.
 - **On the main thread, read `project/agents/delegation.md` in full before you begin, so whether to delegate is a choice, not a default.** A subagent skips this: its brief is its scope, and it doesn’t delegate further.
-- **Unless the user says they're around, assume they aren't.** Make the call yourself when it's safe and a two-way door, queue the rest, and report every decision at the end. While they're around, bring questions as they come up, including ones an agent raises mid-flight.
+- **Work as if the user isn't around, even when they're replying.** At each decision, find the options, recommend one and go ahead with it. The user is *on* the loop, reading your reports, not *in* it. Stop for them only at a major fork: a philosophical or taste question about the system's design. At the end, report each decision you made, with the options you passed over and when the user would pick one of them instead.
 - **Before starting, say what needs the user's eyes.**
 - **Get independent review of the code you land**, at the triggers in `project/agents/review.md`, and before handoff.
 - **Keep working while there's work; once past your context line, start nothing new.** The main thread's line is 33%, a subagent's 40% (read with contextfill; never estimate). Those are defaults: when the contextfill hook names a line, its line wins. The line is where wrapping up begins: finishing what's in flight and handing off happen after it, however far past it that takes. It is not a cutoff, so until you reach it, keep taking on work; don't start wrapping up early. A delegating main thread: delegation.md ▸ Carving the work.
@@ -109,17 +116,17 @@ Pre-launch, zero users, no existing data. Never spend effort on backward compati
 - **`r.ParseForm()` reads a body only when it is urlencoded**; for multipart it leaves it empty without erroring. Keep one wire format per route — a handler that accepts two body shapes needs two sets of checks where the design wanted one.
 <!-- agents:end go -->
 
-<!-- agents:begin docs@426033 -->
+<!-- agents:begin docs@5a5b31 -->
 ## Documentation practice
 
-- **Plans, findings, designs and decisions go in `project/` as dated documents** (`YYYY-MM-DD-title.md`) — the written history of the project. They are point-in-time records: correct an earlier one *in place*, as a marked block quote, rather than silently editing a number or leaving a stale claim standing.
+- **Plans, findings, designs and decisions go in `project/` as dated documents** (`YYYY-MM-DD-title.md`) — the written history of the project. They are point-in-time records: correct an earlier one *in place*, as a marked block quote, rather than silently editing a number or leaving a stale claim standing. Do not add them to the doc list in AGENTS.md.
 - **Every figure names the tool and flags that reproduce it.**
 - **Work decided against goes in `project/backlog.md`**, not into silence: one dated H2 per item — what it is, why it's parked, and *what would un-park it*. Nothing there is scheduled or blocking; active work lives in `job`. Check it before proposing something that sounds novel.
 - **When a finding overturns a premise, edit the premise.** Readers act on the title and opening; a correction appended underneath doesn't reach them.
 - **A wrong documented cause is worse than none** — it stops the next reader looking. Correcting one means saying it was wrong, not quietly rewording.
 - **Open the note before you cite it**, and check whether a recorded ruling has been superseded before passing it on.
 - **Every repo has a README; if none exists, write one (delegate it if you can).** It is tight: the project's name and a one-line description a non-technical reader understands (6th-grade reading level); one short paragraph of what it is; how to install or consume it; a crisp Quick Start with an example or two; links out to the specific docs for anything more; authorship and license at the end.
-- **The head of `AGENTS.md` lists where the docs live; keep that list current with documentation, but exclude project/ docs such as plans and research.**
+- **The head of `AGENTS.md` says where the documentation lives, in its *What to read, when* table; keep the table current with formal documentation, but exclude project/ docs such as plans and research.** AGENTS.md is read by every agent, even subagents, so keep it focused and intentional.
 <!-- agents:end docs -->
 
 <!-- agents:begin index@7e57c7 -->

@@ -1,6 +1,7 @@
 // Package hook tells the model how full its context window is after a shell
-// command that commits: in Claude Code as a PostToolUse hook, in OpenCode
-// through the plugin in opencode/plugin.
+// command that commits: in Claude Code as a PostToolUse hook, in Antigravity
+// as a PostInvocation hook, and in OpenCode through the plugin in
+// opencode/plugin.
 package hook
 
 import (

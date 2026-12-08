@@ -44,6 +44,8 @@ func TestDetectPrefersOpenCodeOverAnInheritedClaudeCodeSession(t *testing.T) {
 	}{
 		{map[string]string{"OPENCODE": "1", "CLAUDE_CODE_SESSION_ID": "5f3a9c21", "CLAUDECODE": "1"}, fill.OpenCode},
 		{map[string]string{"OPENCODE": "1"}, fill.OpenCode},
+		{map[string]string{"ANTIGRAVITY_AGENT": "1", "CLAUDE_CODE_SESSION_ID": "5f3a9c21", "CLAUDECODE": "1"}, fill.Antigravity},
+		{map[string]string{"ANTIGRAVITY_AGENT": "1"}, fill.Antigravity},
 		{map[string]string{"CLAUDECODE": "1"}, fill.ClaudeCode},
 		{map[string]string{"CLAUDE_CODE_SESSION_ID": "5f3a9c21"}, fill.ClaudeCode},
 		{map[string]string{}, fill.ClaudeCode},
@@ -61,10 +63,19 @@ func TestEachHarnessNamesItsSessionVariable(t *testing.T) {
 	if got := fill.OpenCode.SessionEnv(); got != "OPENCODE_SESSION_ID" {
 		t.Errorf("OpenCode.SessionEnv = %q", got)
 	}
+	if got := fill.Antigravity.SessionEnv(); got != "ANTIGRAVITY_CONVERSATION_ID" {
+		t.Errorf("Antigravity.SessionEnv = %q", got)
+	}
 }
 
 func TestParseHarnessAcceptsEachName(t *testing.T) {
-	for name, want := range map[string]fill.Harness{"claude": fill.ClaudeCode, "claude-code": fill.ClaudeCode, "opencode": fill.OpenCode} {
+	for name, want := range map[string]fill.Harness{
+		"claude":      fill.ClaudeCode,
+		"claude-code": fill.ClaudeCode,
+		"opencode":    fill.OpenCode,
+		"antigravity": fill.Antigravity,
+		"agy":         fill.Antigravity,
+	} {
 		if got, err := fill.ParseHarness(name); err != nil || got != want {
 			t.Errorf("ParseHarness(%q) = %q, %v; want %q", name, got, err, want)
 		}
