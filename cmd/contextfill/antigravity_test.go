@@ -214,7 +214,7 @@ func TestHookInstallAndUninstallForAntigravity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reading hooks.json: %v", err)
 	}
-	if !strings.Contains(string(data), "/usr/local/bin/contextfill hook --harness antigravity --max 40 --main-max 33") {
+	if !strings.Contains(string(data), `"command": "contextfill hook --harness antigravity --max 40 --main-max 33"`) {
 		t.Errorf("hooks.json =\n%s", data)
 	}
 

@@ -28,7 +28,7 @@ func runInstall(o options, env func(string) string, stdout, stderr io.Writer) in
 		fmt.Fprintf(stderr, "contextfill: can't find this binary's path: %v\n", err)
 		return exitEnvironment
 	}
-	hook := install.Hook{Program: install.StablePath(exe), Max: o.maxPercent, MainMax: o.mainMaxPercent}
+	hook := install.Hook{Program: "contextfill", Max: o.maxPercent, MainMax: o.mainMaxPercent}
 	if hook.Max == 0 {
 		hook.Max = defaultMax
 	}
@@ -149,11 +149,11 @@ Usage:
 
   contextfill hook install --harness claude-code
       adds a PostToolUse hook on Bash to ~/.claude/settings.json (or
-      $CLAUDE_CONFIG_DIR/settings.json) that runs this contextfill by its full
-      path: hook --max 40 --main-max 33. Every other setting is kept, in
-      order. An older contextfill entry, wherever its binary lived, is
-      replaced; run it twice and the second run changes nothing. A settings
-      file that isn't valid JSON is refused and left as it was (exit 4).
+      $CLAUDE_CONFIG_DIR/settings.json) running: contextfill hook --max 40
+      --main-max 33. Every other setting is kept, in order. An older
+      contextfill entry, wherever its binary lived, is replaced; run it twice
+      and the second run changes nothing. A settings file that isn't valid
+      JSON is refused and left as it was (exit 4).
   contextfill hook install --harness opencode
       links the OpenCode plugin installed with contextfill into
       ~/.config/opencode/plugins (or $XDG_CONFIG_HOME/opencode/plugins). A
@@ -161,18 +161,15 @@ Usage:
       says so and exits 0.
   contextfill hook install --harness antigravity
       adds a "contextfill" PostInvocation hook to ~/.gemini/config/hooks.json
-      running this contextfill by its full path: hook --harness antigravity
-      --max 40 --main-max 33. Every other hook entry is kept, in order.
-      (Accepts --harness agy as an alias.)
+      running: contextfill hook --harness antigravity --max 40 --main-max 33.
+      Every other hook entry is kept, in order. (Accepts --harness agy as an
+      alias.)
 
 With no --harness it sets up each app whose folder exists (~/.claude,
 ~/.config/opencode, ~/.gemini/antigravity*), and exits 5 if none does. --max
 and --main-max default to 40 and 33. It prints one line per change, or says
 nothing changed. uninstall takes out only contextfill's hook entries and
 plugin link.
-
-Under Homebrew it names /opt/homebrew/bin/contextfill (the prefix's bin link)
-rather than the versioned Cellar path, which the next upgrade deletes.
 
 Exit codes: 0 done, or nothing to do · 2 usage error · 4 a file couldn't be
 read or written, or the settings file isn't valid JSON · 5 no app found.

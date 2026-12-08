@@ -246,9 +246,9 @@ or through its OpenCode plugin, it tells the model its fill after every git
 commit (a subagent gets its own), and stays silent otherwise. To set that up,
 or take it out:
 
-  contextfill hook install     adds the hook to each app present, by this
-                               binary's full path, with --max 40 --main-max 33;
-                               --harness claude-code, opencode, or antigravity picks one
+  contextfill hook install     adds the hook to each app present, with
+                               --max 40 --main-max 33; --harness claude-code,
+                               opencode, or antigravity picks one
   contextfill hook uninstall   takes contextfill's hook out again
                                (contextfill hook install --help has the details)
 

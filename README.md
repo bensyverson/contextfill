@@ -45,10 +45,10 @@ That sets up each app it finds (`~/.claude`, `~/.config/opencode`, `~/.gemini/an
 In Claude Code it adds a PostToolUse hook on Bash to `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR/settings.json`), keeping every other setting in order:
 
 ```json
-{ "matcher": "Bash", "hooks": [{ "type": "command", "command": "/opt/homebrew/bin/contextfill hook --max 40 --main-max 33", "timeout": 10 }] }
+{ "matcher": "Bash", "hooks": [{ "type": "command", "command": "contextfill hook --max 40 --main-max 33", "timeout": 10 }] }
 ```
 
-It names the binary by its full path, since a session started before Homebrew was installed has no `/opt/homebrew/bin` on its `PATH`; under Homebrew that's the prefix's `bin` link, not the versioned Cellar path an upgrade deletes. An older contextfill entry, wherever its binary lived, is replaced rather than joined. A settings file that isn't valid JSON is left alone, and the command exits 4. `--max 40` adds a note once the fill passes 40%. `--main-max 33` gives the main thread (the session you talk to, not a subagent) its own, earlier limit; without it the main thread uses `--max` too. Pass either to `hook install` to change them. Any other command gets no output.
+An older contextfill entry, wherever its binary lived, is replaced rather than joined. A settings file that isn't valid JSON is left alone, and the command exits 4. `--max 40` adds a note once the fill passes 40%. `--main-max 33` gives the main thread (the session you talk to, not a subagent) its own, earlier limit; without it the main thread uses `--max` too. Pass either to `hook install` to change them. Any other command gets no output.
 
 In OpenCode, the plugin does the same. `hook install` links the plugin Homebrew installed into OpenCode's global plugins directory, `~/.config/opencode/plugins/contextfill.js`; then run `opencode reload` so OpenCode's background server loads it. A contextfill installed without the plugin (with `go install`, say) says so and changes nothing. From a clone, link it yourself:
 
@@ -62,7 +62,7 @@ In Antigravity, `hook install` adds a `"contextfill"` `PostInvocation` hook to `
 
 ```json
 "contextfill": {
-  "PostInvocation": [{ "type": "command", "command": "/opt/homebrew/bin/contextfill hook --harness antigravity --max 40 --main-max 33", "timeout": 10 }]
+  "PostInvocation": [{ "type": "command", "command": "contextfill hook --harness antigravity --max 40 --main-max 33", "timeout": 10 }]
 }
 ```
 

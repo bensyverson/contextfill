@@ -89,14 +89,14 @@ func pluginLink(home string) string {
 	return filepath.Join(home, ".config", "opencode", "plugins", "contextfill.js")
 }
 
-func TestHookInstallForClaudeCodeNamesTheStablePath(t *testing.T) {
-	bin := homebrew(t, true)
+func TestHookInstallForClaudeCodeUsesBareCommand(t *testing.T) {
+	homebrew(t, true)
 	home := apps(t, true, false)
 	code, out, errOut := invoke(map[string]string{"HOME": home}, "hook", "install", "--harness", "claude-code")
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
-	want := bin + " hook --max 40 --main-max 33"
+	want := "contextfill hook --max 40 --main-max 33"
 	if got := hookCommands(t, home); len(got) != 1 || got[0] != want {
 		t.Errorf("hooks = %v, want [%s]", got, want)
 	}
@@ -119,19 +119,19 @@ func TestHookInstallTwiceSaysNothingChanged(t *testing.T) {
 }
 
 func TestHookInstallPassesTheLimitsThrough(t *testing.T) {
-	bin := homebrew(t, true)
+	homebrew(t, true)
 	home := apps(t, true, false)
 	code, _, errOut := invoke(map[string]string{"HOME": home}, "hook", "install", "--harness", "claude-code", "--max", "50", "--main-max=30")
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
-	if got, want := hookCommands(t, home), bin+" hook --max 50 --main-max 30"; len(got) != 1 || got[0] != want {
+	if got, want := hookCommands(t, home), "contextfill hook --max 50 --main-max 30"; len(got) != 1 || got[0] != want {
 		t.Errorf("hooks = %v, want [%s]", got, want)
 	}
 }
 
 func TestHookInstallReplacesAStaleCopy(t *testing.T) {
-	bin := homebrew(t, true)
+	homebrew(t, true)
 	home := apps(t, true, false)
 	write(t, filepath.Join(home, ".claude", "settings.json"),
 		`{"model": "opus", "hooks": {"PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "`+home+`/go/bin/contextfill hook --max 40", "timeout": 10}]}]}}`)
@@ -139,7 +139,7 @@ func TestHookInstallReplacesAStaleCopy(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
-	if got, want := hookCommands(t, home), bin+" hook --max 40 --main-max 33"; len(got) != 1 || got[0] != want {
+	if got, want := hookCommands(t, home), "contextfill hook --max 40 --main-max 33"; len(got) != 1 || got[0] != want {
 		t.Errorf("hooks = %v, want [%s]", got, want)
 	}
 	if !strings.Contains(out, home+"/go/bin/contextfill") {
